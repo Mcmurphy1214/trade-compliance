@@ -15,6 +15,26 @@ function unavailable(request:Request,database:string){
 const app = {
   async fetch(request:Request, env:Cloudflare.Env, ctx:ExecutionContext){
     if(!env.DB)return unavailable(request,"missing");
+    // Only the plain document is shared. Framework navigation, query-specific
+    // redirects and authenticated API responses keep their original handlers.
+    const url = new URL(request.url);
+    const documentRequest = (request.method === "GET" || request.method === "HEAD")
+      && url.pathname === "/" && !url.search
+      && !Array.from(request.headers.keys()).some(name =>
+        name === "rsc" || name.startsWith("next-") || name.startsWith("x-vinext-"))
+      && !request.headers.get("accept")?.includes("text/x-component");
+    if (documentRequest && env.ASSETS) {
+      const asset = await env.ASSETS.fetch(new URL("/workbench-home.bin", url).href);
+      if (asset.status === 200) {
+        return new Response(request.method === "HEAD" ? null : asset.body, {
+          headers: {
+            ...noStore,
+            "Content-Type": "text/html; charset=utf-8",
+            "X-Workbench-Home": "static",
+          },
+        });
+      }
+    }
     try{await ensureDatabase(env.DB);await ensureContentPrivacy(env.DB);}catch(error){
       console.error("D1 initialization failed",error instanceof Error?error.message:"unknown");
       return unavailable(request,"unavailable");
