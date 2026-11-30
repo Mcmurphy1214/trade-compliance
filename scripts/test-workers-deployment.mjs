@@ -21,6 +21,10 @@ try{
  // Test the same multi-module Worker that `npx wrangler deploy` uploads,
  // without the Pages adapter or any manual schema import.
  const page=await mf.dispatchFetch(origin+'/');assert.equal(page.status,200);const markup=await page.text();assert(markup.includes('团队工作台'));
+ assert.equal(page.headers.get('X-Workbench-Home'),'static');
+ const head=await mf.dispatchFetch(origin+'/',{method:'HEAD'});assert.equal(head.headers.get('X-Workbench-Home'),'static');assert.equal(await head.text(),'');
+ const rsc=await mf.dispatchFetch(origin+'/',{headers:{RSC:'1',Accept:'text/x-component'}});assert.equal(rsc.headers.get('X-Workbench-Home'),null);await rsc.body?.cancel();
+ const legacy=await mf.dispatchFetch(origin+'/?article=example',{redirect:'manual'});assert.match(legacy.headers.get('location')??'',/articles\/example/);
  const feed=await mf.dispatchFetch(origin+'/api/feed');assert.equal(feed.status,200);const news=await feed.json();assert.equal(news.articles.length,56);assert(!/正泰|chint|astronergy/i.test(JSON.stringify(news)));
  const state=await(await mf.dispatchFetch(origin+'/api/workspace')).json();assert.equal(state.user,null);for(const key of ['pool','members','rules','activity'])assert.deepEqual(state[key],[]);
  const follow=await mf.dispatchFetch(origin+'/api/workspace',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({action:'follow',articleId:'anonymous-test',version:0})});assert.equal(follow.status,401);
