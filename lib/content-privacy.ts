@@ -8,6 +8,8 @@ export function hasCompanyName(text:string):boolean{return !!text.match(companyN
 
 const opaqueKeys=new Set(["id","articleId","article_id","userId","user_id","ruleId","rule_id","snapshotId","sourceId","nonce","checksum","previousChecksum","password_hash","password","salt","username"]);
 function redactString(text:string):string{
+  // Most feed fields have no URL. Apply the same redaction without split/map/join.
+  if(!text.includes("://"))return redactCompanyText(text);
   // An original URL must remain usable, including URLs embedded in export cells.
   return text.split(/(https?:\/\/[^\s<>"'\u3000-\u9fff\uff00-\uffef]+)/g).map(part=>/^https?:\/\//i.test(part)?part:redactCompanyText(part)).join("");
 }

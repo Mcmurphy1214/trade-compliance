@@ -27,7 +27,18 @@ export async function workspaceState(actor:WorkspaceActor|null):Promise<Workspac
  db().prepare("SELECT * FROM workspace_activity ORDER BY created_at DESC,rowid DESC LIMIT 250"),
  db().prepare(actor.role==="admin"?"SELECT id,username,display_name,role,disabled,must_change_password,version,created_at FROM workspace_users ORDER BY created_at":"SELECT id FROM workspace_users WHERE 0")
  ]);
- return {...base,articlePublications:actor.role==="admin"?await articlePublications():[],pool:entries.results.map((p:Raw):PoolEntry=>({articleId:p.article_id,active:!!p.active,suppressed:!!p.suppressed,note:p.note,status:p.status,version:p.version,updatedAt:p.updated_at,followers:follows.results.filter((f:Raw)=>f.article_id===p.article_id).map((f:Raw)=>({userId:f.user_id,name:f.display_name,at:f.followed_at})),rules:matches.results.filter((r:Raw)=>r.article_id===p.article_id).map((r:Raw)=>({id:r.rule_id,name:r.rule_name,version:r.rule_version,at:r.matched_at}))})),rules:rules.results.map(ruleObject),activity:logs.results.map((r:Raw)=>({id:r.id,actorName:r.actor_name,action:r.action,articleId:r.article_id,detail:r.detail,at:r.created_at})),members:members.results.map((u:Raw)=>({id:u.id,username:u.username,displayName:u.display_name,role:u.role,disabled:!!u.disabled,mustChangePassword:!!u.must_change_password,version:u.version,createdAt:u.created_at}))};
+ // Index once per request instead of scanning all follows and matches for each pool entry.
+ const byArticle=(rows:Raw[])=>{
+  const groups=new Map<string,Raw[]>();
+  for(const row of rows){
+   const group=groups.get(row.article_id);
+   if(group)group.push(row);
+   else groups.set(row.article_id,[row]);
+  }
+  return groups;
+ };
+ const followsByArticle=byArticle(follows.results),matchesByArticle=byArticle(matches.results);
+ return {...base,articlePublications:actor.role==="admin"?await articlePublications():[],pool:entries.results.map((p:Raw):PoolEntry=>({articleId:p.article_id,active:!!p.active,suppressed:!!p.suppressed,note:p.note,status:p.status,version:p.version,updatedAt:p.updated_at,followers:(followsByArticle.get(p.article_id)??[]).map((f:Raw)=>({userId:f.user_id,name:f.display_name,at:f.followed_at})),rules:(matchesByArticle.get(p.article_id)??[]).map((r:Raw)=>({id:r.rule_id,name:r.rule_name,version:r.rule_version,at:r.matched_at}))})),rules:rules.results.map(ruleObject),activity:logs.results.map((r:Raw)=>({id:r.id,actorName:r.actor_name,action:r.action,articleId:r.article_id,detail:r.detail,at:r.created_at})),members:members.results.map((u:Raw)=>({id:u.id,username:u.username,displayName:u.display_name,role:u.role,disabled:!!u.disabled,mustChangePassword:!!u.must_change_password,version:u.version,createdAt:u.created_at}))};
 }
 async function knownArticle(id:unknown){if(typeof id!=="string"||id.length>100)throw new WorkspaceError(400,"资讯编号无效。");const a=(await feed()).articles.find(a=>a.id===id);if(!a)throw new WorkspaceError(404,"资讯不存在。");return a;}
 export async function mutatePool(actor:WorkspaceActor,body:Raw){
