@@ -24,6 +24,16 @@ try{
  assert.equal(page.headers.get('X-Workbench-Home'),'static');
  const head=await mf.dispatchFetch(origin+'/',{method:'HEAD'});assert.equal(head.headers.get('X-Workbench-Home'),'static');assert.equal(await head.text(),'');
  const rsc=await mf.dispatchFetch(origin+'/',{headers:{RSC:'1',Accept:'text/x-component'}});assert.equal(rsc.headers.get('X-Workbench-Home'),null);await rsc.body?.cancel();
+ for(const query of ['?view=login','?view=topics&track=abc','?q=test&topic=a&topic=b','?category=example']){
+  const home=await mf.dispatchFetch(origin+'/'+query);
+  assert.equal(home.headers.get('X-Workbench-Home'),'static');
+  assert.equal(await home.text(),markup);
+ }
+ for(const headers of [{RSC:'1'},{'Next-Router-Prefetch':'1'},{Accept:'text/x-component'}]){
+  const nav=await mf.dispatchFetch(origin+'/?view=login',{headers});
+  assert.equal(nav.headers.get('X-Workbench-Home'),null);
+  await nav.body?.cancel();
+ }
  const legacy=await mf.dispatchFetch(origin+'/?article=example',{redirect:'manual'});assert.match(legacy.headers.get('location')??'',/articles\/example/);
  const feed=await mf.dispatchFetch(origin+'/api/feed');assert.equal(feed.status,200);const news=await feed.json();assert.equal(news.articles.length,56);assert(!/正泰|chint|astronergy/i.test(JSON.stringify(news)));
  const state=await(await mf.dispatchFetch(origin+'/api/workspace')).json();assert.equal(state.user,null);for(const key of ['pool','members','rules','activity'])assert.deepEqual(state[key],[]);
@@ -40,6 +50,15 @@ try{
   db.prepare("INSERT INTO workspace_sessions(id,user_id,expires_at,created_at) VALUES(?,'publication-admin',?,?)").bind(sessionHash,new Date(Date.now()+3600000).toISOString(),now)
  ]);
  const headers={Origin:origin,Cookie:'__Host-compliance_session='+token,'Content-Type':'application/json'};
+ const signed=await mf.dispatchFetch(origin+'/?view=login&topic=private-filter',{headers});
+ assert.equal(signed.headers.get('X-Workbench-Home'),'static');
+ assert.equal(signed.headers.get('Cache-Control'),'no-store');
+ assert.equal(signed.headers.get('Set-Cookie'),null);
+ assert.equal(await signed.text(),markup);
+ const privateState=await mf.dispatchFetch(origin+'/api/workspace',{headers});
+ assert.equal(privateState.headers.get('X-Workbench-Home'),null);
+ assert.equal((await privateState.json()).user.id,'publication-admin');
+ assert.equal((await (await mf.dispatchFetch(origin+'/api/workspace')).json()).user,null);
  assert.equal((await mf.dispatchFetch(origin+'/api/topics')).status,200);
  assert.equal((await mf.dispatchFetch(origin+'/api/topics',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({action:'save'})})).status,401);
  const publicTopics=(await(await mf.dispatchFetch(origin+'/api/topics')).json()).tracks;assert(publicTopics.every(t=>t.actions.length===0&&t.updatedBy===''));

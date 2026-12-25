@@ -15,11 +15,13 @@ function unavailable(request:Request,database:string){
 const app = {
   async fetch(request:Request, env:Cloudflare.Env, ctx:ExecutionContext){
     if(!env.DB)return unavailable(request,"missing");
-    // Only the plain document is shared. Framework navigation, query-specific
-    // redirects and authenticated API responses keep their original handlers.
+    // Home reads view and filters from location.search on mount, then fetches
+    // session and workspace data separately. Even signed-in users can share
+    // the empty shell. Preserve legacy article redirects and framework traffic.
     const url = new URL(request.url);
     const documentRequest = (request.method === "GET" || request.method === "HEAD")
-      && url.pathname === "/" && !url.search
+      && url.pathname === "/"
+      && !url.searchParams.has("article") && !url.searchParams.has("_rsc")
       && !Array.from(request.headers.keys()).some(name =>
         name === "rsc" || name.startsWith("next-") || name.startsWith("x-vinext-"))
       && !request.headers.get("accept")?.includes("text/x-component");
